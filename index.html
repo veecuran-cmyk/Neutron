@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta http-equiv="CONTENT-TYPE" content="text/html; charset=UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Neutron</title>
+  <style>
+    :root {
+        /* Variáveis Padrão (Tema Escuro / Verde) */
+        --bg-main: #000000;
+        --bg-overlay: rgba(0, 0, 0, 0.9);
+        --bg-panel: rgba(0, 20, 0, 0.85);
+        --text-main: #eeeeee;
+        --text-dim: #aaaaaa;
+        --accent: #00ff00;      /* Cor principal do HUD */
+        --accent-dim: #004400;  /* Cor secundária/borda */
+        --font-stack: 'Courier New', monospace;
+    }
+
+    /* Tema Claro */
+    body.light-mode {
+        --bg-main: #e0e0e0;
+        --bg-overlay: rgba(240, 240, 240, 0.95);
+        --bg-panel: rgba(255, 255, 255, 0.9);
+        --text-main: #111111;
+        --text-dim: #444444;
+        --accent-dim: #888888;
+    }
+
+    /* Variações de Cor (Ativadas via JS) */
+    body[data-color="violet"] { --accent: #d000ff; --accent-dim: #4b0082; }
+    body[data-color="red"]    { --accent: #ff3333; --accent-dim: #550000; }
+    body[data-color="blue"]   { --accent: #00ccff; --accent-dim: #002255; }
+    body[data-color="yellow"] { --accent: #ffcc00; --accent-dim: #665500; }
+    /* O verde é o padrão, mas se selecionado explicitamente: */
+    body[data-color="green"]  { --accent: #00ff00; --accent-dim: #004400; }
+
+    body {
+        background-color: var(--bg-main);
+        background-size: cover; 
+        background-position: center;
+        background-attachment: fixed;
+        background-repeat: no-repeat;
+        min-height: 100vh;
+        margin: 0;    
+        font-family: var(--font-stack);
+        overflow: hidden;
+        user-select: none;
+        color: var(--text-main);
+        transition: background-color 0.5s, color 0.5s;
+    }
+    
+    a.map-point {
+        font-size: 2em; padding: 10px; text-decoration: none; position: fixed; z-index: 100;
+        display: inline-block; line-height: 1; text-shadow: 0 0 5px black; cursor: pointer;
+        transition: transform 0.2s;
+    }
+    a.map-point:hover { transform: scale(1.2); }
+    .canto-superior-esquerdo { top: 19px; left: 60px; }
+    .canto-superior-direito { top: 150px; right: 70px; }
+    .canto-inferior-esquerdo { bottom: 50px; left: 100px; }
+    .canto-inferior-direito { bottom: 260px; right: 160px; }
+    
+    a.map-point::after {
+        content: attr(data-name); position: absolute; padding: 5px 10px; border-radius: 5px;
+        background-color: var(--accent); color: var(--bg-main); font-weight: bold;
+        font-size: 0.5em; white-space: nowrap; top: 50%; left: 100%; opacity: 0; 
+        transform: translateY(-50%) scale(0.8); transition: all 0.3s ease; z-index: 101; 
+    }
+    a.map-point:hover::after { opacity: 1; transform: translateY(-50%) scale(1); }
+
+    #game-overlay {
+        display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: var(--bg-overlay); z-index: 2000; color: var(--text-main);
+        flex-direction: column; padding: 10px; box-sizing: border-box;
+    }
+
+    #stats-bar {
+        display: flex; justify-content: space-around; background: var(--bg-panel); padding: 5px;
+        border: 1px solid var(--accent-dim); margin-bottom: 10px; flex-wrap: wrap;
+    }
+    .stat-box { font-size: 0.75em; margin: 2px; width: 45%; display: flex; align-items: center; justify-content: space-between; color: var(--text-dim); }
+    .bar-container { width: 60px; height: 8px; background: #333; margin-left: 5px; border: 1px solid #555; }
+    .bar-fill { height: 100%; transition: width 0.3s; }
+    .hp-bar { background-color: #d32f2f; }
+    .hunger-bar { background-color: #f57c00; }
+    .thirst-bar { background-color: #0288d1; }
+    .sanity-bar { background-color: #7b1fa2; }
+    #timer-display { color: var(--accent); font-weight: bold; font-size: 0.9em; margin-left: 10px; }
+
+    #main-area { display: flex; flex: 1; gap: 10px; overflow: hidden; }
+    .panel { 
+        border: 1px solid var(--accent); padding: 10px; 
+        background: var(--bg-panel); overflow-y: auto; position: relative; 
+        box-shadow: 0 0 5px rgba(0,0,0,0.5);
+    }
+    #location-panel { flex: 1; display: flex; flex-direction: column; align-items: center; }
+    #inventory-panel { flex: 1; display: flex; flex-direction: column; }
+    #log-panel { 
+        height: 120px; border-top: 2px solid var(--accent); font-size: 0.8em; padding: 8px; 
+        overflow-y: scroll; background: var(--bg-main); color: var(--text-dim); font-family: monospace;
+    }
+
+    button {
+        background: rgba(0,0,0,0.2); color: var(--accent); border: 1px solid var(--accent); padding: 10px;
+        margin: 5px; cursor: pointer; font-family: inherit; font-weight: bold; width: 90%;
+        transition: 0.2s; text-transform: uppercase; letter-spacing: 1px;
+    }
+    button:hover { background: var(--accent); color: var(--bg-main); box-shadow: 0 0 10px var(--accent); }
+    button:disabled { border-color: #555; color: #555; cursor: not-allowed; box-shadow: none; background: transparent; }
+
+    h3 { color: var(--accent); margin: 5px 0; border-bottom: 1px solid var(--accent-dim); padding-bottom: 5px; width: 100%; text-align: center; }
+
+    #inv-list {
+        display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; padding-top: 10px;
+    }
+    .item-card { 
+        width: 85px; height: 110px; border: 1px solid var(--accent-dim); padding: 5px; 
+        display: flex; flex-direction: column; justify-content: space-between; 
+        align-items: center; font-size: 0.7em; text-align: center;
+        background: rgba(0,0,0,0.3); color: var(--text-dim); cursor: pointer;
+        transition: border-color 0.2s;
+    }
+    .item-card:hover { border-color: var(--accent); background: rgba(255,255,255,0.05); }
+    .item-card-count { font-size: 1.2em; font-weight: bold; color: var(--accent); }
+    .item-card-name { margin-top: 5px; height: 1.8em; overflow: hidden; line-height: 1.1; }
+    .item-card-use-btn {
+        background: var(--accent-dim); color: var(--text-dim); border: none; padding: 3px; font-size: 0.6em;
+        width: 100%; margin: 0; text-transform: none; letter-spacing: 0;
+    }
+    .item-card-use-btn:hover { background: var(--accent); color: var(--bg-main); }
+    
+    #minigame-modal, #crafting-modal, #combat-modal, #journal-modal {
+        display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        width: 95%; max-width: 600px; height: 80%; 
+        background: var(--bg-main); border: 2px solid var(--accent); color: var(--text-main);
+        padding: 10px; text-align: center; z-index: 3000; box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        flex-direction: column; overflow-y: auto;
+    }
+
+    #workbench-area { display: flex; flex-direction: column; height: 100%; }
+    #crafting-slots {
+        display: flex; justify-content: center; gap: 10px; padding: 20px; 
+        border: 1px dashed var(--accent-dim); min-height: 50px; flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .slot-item { background: #222; padding: 5px 10px; border: 1px solid #555; font-size: 0.8em; cursor: pointer; color: #fff; }
+    .slot-item:hover { background: #d32f2f; }
+
+    .journal-entry { text-align: left; border-bottom: 1px solid var(--accent-dim); padding: 5px; font-size: 0.8em; color: var(--text-dim); }
+    .journal-nav { display: flex; justify-content: space-around; margin-bottom: 10px; border-bottom: 1px solid var(--accent); padding-bottom: 5px; flex-wrap: wrap; }
+    .journal-nav button { width: auto; font-size: 0.7em; padding: 5px 8px; margin: 2px; }
+
+    .mg-container { width: 100%; height: 30px; background: #333; position: relative; margin: 20px 0; border: 2px solid #555; overflow: hidden; }
+    .mg-zone { position: absolute; height: 100%; width: 20%; background: var(--accent); opacity: 0.7; }
+    .mg-cursor { position: absolute; height: 100%; width: 5px; background: white; top: 0; box-shadow: 0 0 5px white; }
+
+    #research-area { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+    #research-slot { width: 60px; height: 60px; border: 2px dashed var(--accent-dim); display: flex; align-items: center; justify-content: center; margin: 10px; cursor: pointer; }
+    .research-list { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+
+    /* Estilos de Configuração */
+    .color-btn { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #555; display:inline-block; margin:5px; cursor:pointer; transition: 0.2s; }
+    .color-btn:hover { border-color: white; transform: scale(1.2); }
+    .config-section { margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px; }
+  </style>
+</head>
+<body onload="initGame()">
+
+<div id="map-layer">
+  <a href="#" class="map-point canto-superior-esquerdo" onclick="setRegion('rocky_valley')">🪨</a>
+  <a href="#" class="map-point canto-superior-direito" onclick="setRegion('dew')">🌳</a>
+  <a href="#" class="map-point canto-inferior-esquerdo" onclick="setRegion('peak')">🏔️</a>
+  <a href="#" class="map-point canto-inferior-direito" onclick="setRegion('base')">🏕️</a>
+</div>
+
+<div id="game-overlay">
+    <div id="stats-bar">
+        <div class="stat-box">HP <div class="bar-container"><div id="bar-hp" class="bar-fill hp-bar"></div></div></div>
+        <div class="stat-box"><span data-lang="stat_hunger">Fome</span> <div class="bar-container"><div id="bar-fome" class="bar-fill hunger-bar"></div></div></div>
+        <div class="stat-box"><span data-lang="stat_thirst">Sede</span> <div class="bar-container"><div id="bar-sede" class="bar-fill thirst-bar"></div></div></div>
+        <div class="stat-box"><span data-lang="stat_sanity">Sanidade</span> <div class="bar-container"><div id="bar-san" class="bar-fill sanity-bar"></div></div></div>
+        <div id="timer-display">--:--:--</div>
+    </div>
+
+    <div id="main-area">
+        <div id="location-panel" class="panel">
+            <h3><span id="panel-title">BASE</span></h3>
+            
+            <button onclick="startScavengeMinigame()" data-lang="act_scavenge">🔍 Vasculhar</button>
+            <button onclick="openChemistry()" data-lang="act_refine">⚗️ Refino Atômico</button>
+            <button onclick="openCraftingModal()" data-lang="act_craft">🛠️ Bancada</button>
+            <button onclick="cookMenu()" data-lang="act_cook">🔥 Fogueira</button>
+            <button onclick="openJournal()" data-lang="act_journal">📖 Diário / Config</button>
+            <button onclick="rest()" data-lang="act_sleep">💤 Dormir / Salvar</button>
+            <button onclick="exitLocation()" style="margin-top:auto; border-color:var(--text-dim); color:var(--text-dim);" data-lang="act_map">🗺️ Voltar ao Mapa</button>
+        </div>
+
+        <div id="inventory-panel" class="panel">
+            <h3 data-lang="inv_title">MOCHILA</h3>
+            <p style="font-size:0.7em; color:var(--text-dim); text-align:center;" data-lang="inv_hint">(Clique para a Bancada, ou Use)</p>
+            <div id="inv-list"></div>
+        </div>
+    </div>
+
+    <div id="log-panel">
+        </div>
+</div>
+
+<div id="crafting-modal">
+    <h3 data-lang="bench_title">BANCADA DE TRABALHO</h3>
+    
+    <div id="workbench-area">
+        <div id="crafting-slots">
+            <span style="color:var(--text-dim);">...</span>
+        </div>
+        <div style="margin-top:10px;">
+            <button onclick="attemptCombine()" data-lang="combine_btn">⚡ COMBINAR ⚡</button>
+            <button onclick="clearWorkbench()" style="background:#330; border-color:#550;" data-lang="clear_btn">LIMPAR MESA</button>
+            <button onclick="closeModal('crafting-modal')" style="background:#300; border-color:red;" data-lang="btn_close">SAIR</button>
+        </div>
+        <div style="margin-top:20px; border-top:1px solid #333; padding-top:10px;">
+            <h4 style="margin:0; color:var(--text-dim);" data-lang="bench_inv">Inventário</h4>
+            <div id="modal-inv-list" style="display:flex; flex-wrap:wrap; gap:5px; justify-content:center; margin-top:5px;"></div>
+        </div>
+    </div>
+</div>
+
+<div id="journal-modal" style="text-align:left;">
+    <div class="journal-nav">
+        <button onclick="renderResearchTab()" data-lang="btn_research">🧪 PESQUISA</button>
+        <button onclick="renderRecipesTab()" data-lang="btn_recipes">📜 RECEITAS</button>
+        <button onclick="renderLoreTab()" data-lang="btn_data">💾 DADOS</button>
+        <button onclick="renderSettingsTab()" data-lang="btn_config">⚙️ CONFIG</button>
+    </div>
+    <div id="journal-content" style="flex:1; overflow-y:auto;"></div>
+    <button onclick="closeModal('journal-modal')" style="margin-top:10px; border-color:red;" data-lang="btn_close">FECHAR</button>
+</div>
+
+<div id="minigame-modal">
+    <h3 data-lang="mg_title">ESTABILIZAÇÃO</h3>
+    <p><span id="mg-chem-mat" style="color:var(--accent);"></span></p>
+    <div class="mg-container">
+        <div class="mg-zone" id="mg-zone"></div>
+        <div class="mg-cursor" id="mg-cursor"></div>
+    </div>
+    <button onmousedown="stopMinigame('chemistry')" data-lang="mg_action">ESTABILIZAR! (ESPAÇO)</button>
+</div>
+
+<div id="combat-modal" style="border-color:red;">
+    <h2 style="color: red;" data-lang="combat_alert">⚠️ AMEAÇA!</h2>
+    <h3 id="enemy-name" style="color:var(--text-main);"></h3>
+    <p>HP: <span id="enemy-hp" style="color:red; font-weight:bold;"></span></p>
+    <div style="margin-top: 20px;">
+        <button onclick="playerAttack()" style="border-color:red; color:red;" data-lang="btn_fight">⚔️ LUTAR</button>
+        <button onclick="playerFlee()" data-lang="btn_flee">🏃 FUGIR</button>
+    </div>
+</div>
+
+<script>
+    /* ================= SISTEMA DE TRADUÇÃO E CONFIGURAÇÃO ================= */
+    let gameSettings = {
+        theme: 'dark', 
+        color: 'green', 
+        lang: 'pt' 
+    };
+
+   const langData = {
+        'pt': {
+            'stat_hunger': 'Fome', 'stat_thirst': 'Sede', 'stat_sanity': 'Sanidade',
+            'act_scavenge': '🔍 Vasculhar', 'act_refine': '⚗️ Refino Atômico', 'act_craft': '🛠️ Bancada',
+            'act_cook': '🔥 Fogueira', 'act_journal': '📖 Diário', 'act_sleep': '💤 Dormir / Salvar', 'act_map': '🗺️ Mapa',
+            'inv_title': 'MOCHILA', 'inv_hint': '(Clique para Bancada ou Use)',
+            'bench_title': 'BANCADA', 'combine_btn': '⚡ COMBINAR', 'clear_btn': 'LIMPAR', 'bench_inv': 'Seu Inventário', 'btn_close': 'FECHAR',
+            'btn_research': '🧪 PESQUISA', 'btn_recipes': '📜 RECEITAS', 'btn_data': '💾 DADOS', 'btn_config': '⚙️ CONFIG',
+            'mg_title': 'ESTABILIZAÇÃO', 'mg_action': 'AGIR! (ESPAÇO)',
+            'combat_alert': '⚠️ AMEAÇA!', 'btn_fight': '⚔️ LUTAR', 'btn_flee': '🏃 FUGIR',
+            'lbl_base': 'BASE', 'lbl_rocky_valley': 'VALE ROCHOSO', 'lbl_dew': 'PÂNTANO', 'lbl_peak': 'PICO',
+            'cfg_title': 'CONFIGURAÇÕES', 'cfg_theme': 'TEMA VISUAL', 'cfg_color': 'COR DO HUD', 'cfg_lang': 'IDIOMA',
+            'theme_dark': '🌑 Escuro', 'theme_light': '☀️ Claro',
+            'log_start': 'Sistema online. Sobrevivência iniciada.', 'log_saved': 'Jogo Salvo.',
+            'log_fail': 'Falha. Nada útil.', 'log_found': 'Encontrado:', 'log_crafted': 'Criado:',
+            'log_no_mat': 'Sem materiais.', 'log_full': 'Mochila cheia.', 'log_enemy_win': 'Inimigo derrotado!',
+            // Itens PT
+            'item_H': 'Hidrogênio', 'item_O': 'Oxigênio', 'item_C': 'Carbono', 'item_N': 'Nitrogênio', 'item_Fe': 'Ferro', 'item_Si': 'Silício', 'item_Cu': 'Cobre', 'item_Al': 'Alumínio', 'item_Au': 'Ouro', 'item_U': 'Urânio', 'item_S': 'Enxofre', 'item_Na': 'Sódio', 'item_Cl': 'Cloro', 'item_Pb': 'Chumbo', 'item_Ti': 'Titânio', 'item_P': 'Fósforo', 'item_W': 'Tungstênio', 'item_K': 'Potássio', 'item_Mg': 'Magnésio', 'item_sucata': 'Sucata', 'item_lixo': 'Lixo Comum', 'item_areia': 'Areia', 'item_pedra': 'Pedra', 'item_minerio_cobre': 'Minério de Cobre', 'item_gelo': 'Gelo', 'item_vidro_optico': 'Vidro Óptico', 'item_polimero': 'Polímero', 'item_liga_titanio': 'Liga de Titânio', 'item_fio_cobre': 'Fio de Cobre', 'item_engrenagem': 'Engrenagem', 'item_placa_circuito': 'Placa de Circuito', 'item_bateria': 'Bateria', 'item_motor': 'Motor Pequeno', 'item_circuito_avancado': 'Circuito Avançado', 'item_super_condutor': 'Super Condutor', 'item_filamento_w': 'Filamento de Tungstênio', 'item_faca': 'Faca de Ferro', 'item_martelo': 'Martelo', 'item_ferramenta_multipla': 'Ferramenta Múltipla', 'item_fogueira': 'Fogueira', 'item_destilador': 'Destilador Simples', 'item_centrifuga': 'Centrífuga', 'item_forja_eletrica': 'Forja Elétrica', 'item_reator_fisao': 'Reator de Fissão', 'item_radio': 'Transmissor SOS', 'item_agua_infec': 'Água Infectada', 'item_fruta': 'Fruta Crua', 'item_agua_pura': 'Água Pura', 'item_fruta_assada': 'Fruta Assada', 'item_sopa_lixo': 'Sopa de Lixo', 'item_bandagem': 'Bandagem', 'item_analgesico': 'Analgésico', 'item_kit_primeiros_socorros': 'Kit Médico'
+        },
+        'en': {
+            'stat_hunger': 'Hunger', 'stat_thirst': 'Thirst', 'stat_sanity': 'Sanity',
+            'act_scavenge': '🔍 Scavenge', 'act_refine': '⚗️ Refine', 'act_craft': '🛠️ Workbench',
+            'act_cook': '🔥 Campfire', 'act_journal': '📖 Journal', 'act_sleep': '💤 Sleep / Save', 'act_map': '🗺️ Map',
+            'inv_title': 'BACKPACK', 'inv_hint': '(Click for Bench or Use)',
+            'bench_title': 'WORKBENCH', 'combine_btn': '⚡ COMBINE', 'clear_btn': 'CLEAR', 'bench_inv': 'Your Inventory', 'btn_close': 'CLOSE',
+            'btn_research': '🧪 RESEARCH', 'btn_recipes': '📜 RECIPES', 'btn_data': '💾 DATA', 'btn_config': '⚙️ CONFIG',
+            'mg_title': 'STABILIZATION', 'mg_action': 'ACT! (SPACE)',
+            'combat_alert': '⚠️ THREAT!', 'btn_fight': '⚔️ FIGHT', 'btn_flee': '🏃 RUN',
+            'lbl_base': 'BASE', 'lbl_rocky_valley': 'ROCKY VALLEY', 'lbl_dew': 'SWAMP', 'lbl_peak': 'PEAK',
+            'cfg_title': 'SETTINGS', 'cfg_theme': 'THEME', 'cfg_color': 'HUD COLOR', 'cfg_lang': 'LANGUAGE',
+            'theme_dark': '🌑 Dark', 'theme_light': '☀️ Light',
+            'log_start': 'System online. Survival initiated.', 'log_saved': 'Game Saved.',
+            'log_fail': 'Failure. Nothing useful.', 'log_found': 'Found:', 'log_crafted': 'Crafted:',
+            'log_no_mat': 'No materials.', 'log_full': 'Inventory full.', 'log_enemy_win': 'Enemy defeated!',
+            // Items EN
+            'item_H': 'Hydrogen', 'item_O': 'Oxygen', 'item_C': 'Carbon', 'item_N': 'Nitrogen', 'item_Fe': 'Iron', 'item_Si': 'Silicon', 'item_Cu': 'Copper', 'item_Al': 'Aluminum', 'item_Au': 'Gold', 'item_U': 'Uranium', 'item_S': 'Sulfur', 'item_Na': 'Sodium', 'item_Cl': 'Chlorine', 'item_Pb': 'Lead', 'item_Ti': 'Titanium', 'item_P': 'Phosphorus', 'item_W': 'Tungsten', 'item_K': 'Potassium', 'item_Mg': 'Magnesium', 'item_sucata': 'Scrap', 'item_lixo': 'Trash', 'item_areia': 'Sand', 'item_pedra': 'Stone', 'item_minerio_cobre': 'Copper Ore', 'item_gelo': 'Ice', 'item_vidro_optico': 'Optical Glass', 'item_polimero': 'Polymer', 'item_liga_titanio': 'Titanium Alloy', 'item_fio_cobre': 'Copper Wire', 'item_engrenagem': 'Gear', 'item_placa_circuito': 'Circuit Board', 'item_bateria': 'Battery', 'item_motor': 'Small Motor', 'item_circuito_avancado': 'Advanced Circuit', 'item_super_condutor': 'Superconductor', 'item_filamento_w': 'Tungsten Filament', 'item_faca': 'Iron Knife', 'item_martelo': 'Hammer', 'item_ferramenta_multipla': 'Multi-tool', 'item_fogueira': 'Campfire', 'item_destilador': 'Distiller', 'item_centrifuga': 'Centrifuge', 'item_forja_eletrica': 'Electric Forge', 'item_reator_fisao': 'Fission Reactor', 'item_radio': 'SOS Transmitter', 'item_agua_infec': 'Infected Water', 'item_fruta': 'Raw Fruit', 'item_agua_pura': 'Pure Water', 'item_fruta_assada': 'Baked Fruit', 'item_sopa_lixo': 'Trash Soup', 'item_bandagem': 'Bandage', 'item_analgesico': 'Painkiller', 'item_kit_primeiros_socorros': 'Medkit'
+        },
+        'es': {
+            'stat_hunger': 'Hambre', 'stat_thirst': 'Sed', 'stat_sanity': 'Cordura',
+            'act_scavenge': '🔍 Buscar', 'act_refine': '⚗️ Refinar', 'act_craft': '🛠️ Mesa',
+            'act_cook': '🔥 Hoguera', 'act_journal': '📖 Diario', 'act_sleep': '💤 Dormir / Guardar', 'act_map': '🗺️ Mapa',
+            'inv_title': 'MOCHILA', 'inv_hint': '(Clic para Mesa o Usar)',
+            'bench_title': 'MESA DE TRABAJO', 'combine_btn': '⚡ COMBINAR', 'clear_btn': 'LIMPIAR', 'bench_inv': 'Tu Inventario', 'btn_close': 'CERRAR',
+            'btn_research': '🧪 ESTUDIO', 'btn_recipes': '📜 RECETAS', 'btn_data': '💾 DATOS', 'btn_config': '⚙️ CONFIG',
+            'mg_title': 'ESTABILIZACIÓN', 'mg_action': '¡ACTUAR! (ESPACIO)',
+            'combat_alert': '⚠️ ¡AMENAZA!', 'btn_fight': '⚔️ PELEAR', 'btn_flee': '🏃 HUIR',
+            'lbl_base': 'BASE', 'lbl_rocky_valley': 'VALLE ROCOSO', 'lbl_dew': 'PANTANO', 'lbl_peak': 'PICO',
+            'cfg_title': 'CONFIGURACIÓN', 'cfg_theme': 'TEMA', 'cfg_color': 'COLOR HUD', 'cfg_lang': 'IDIOMA',
+            'theme_dark': '🌑 Oscuro', 'theme_light': '☀️ Claro',
+            'log_start': 'Sistema en línea. Supervivencia iniciada.', 'log_saved': 'Juego Guardado.',
+            'log_fail': 'Fallo. Nada útil.', 'log_found': 'Encontrado:', 'log_crafted': 'Creado:',
+            'log_no_mat': 'Sin materiales.', 'log_full': 'Mochila llena.', 'log_enemy_win': '¡Enemigo derrotado!',
+            // Items ES
+            'item_H': 'Hidrógeno', 'item_O': 'Oxígeno', 'item_C': 'Carbono', 'item_N': 'Nitrógeno', 'item_Fe': 'Hierro', 'item_Si': 'Silicio', 'item_Cu': 'Cobre', 'item_Al': 'Aluminio', 'item_Au': 'Oro', 'item_U': 'Uranio', 'item_S': 'Azufre', 'item_Na': 'Sodio', 'item_Cl': 'Cloro', 'item_Pb': 'Plomo', 'item_Ti': 'Titanio', 'item_P': 'Fósforo', 'item_W': 'Tungsteno', 'item_K': 'Potasio', 'item_Mg': 'Magnesio', 'item_sucata': 'Chatarra', 'item_lixo': 'Basura', 'item_areia': 'Arena', 'item_pedra': 'Piedra', 'item_minerio_cobre': 'Mineral de Cobre', 'item_gelo': 'Hielo', 'item_vidro_optico': 'Vidrio Óptico', 'item_polimero': 'Polímero', 'item_liga_titanio': 'Aleación de Titanio', 'item_fio_cobre': 'Cable de Cobre', 'item_engrenagem': 'Engranaje', 'item_placa_circuito': 'Placa de Circuito', 'item_bateria': 'Batería', 'item_motor': 'Motor Pequeño', 'item_circuito_avancado': 'Circuito Avanzado', 'item_super_condutor': 'Superconductor', 'item_filamento_w': 'Filamento de Tungsteno', 'item_faca': 'Cuchillo de Hierro', 'item_martelo': 'Martillo', 'item_ferramenta_multipla': 'Multiherramienta', 'item_fogueira': 'Hoguera', 'item_destilador': 'Destilador Simple', 'item_centrifuga': 'Centrifugadora', 'item_forja_eletrica': 'Forja Eléctrica', 'item_reator_fisao': 'Reactor de Fisión', 'item_radio': 'Transmisor SOS', 'item_agua_infec': 'Agua Infectada', 'item_fruta': 'Fruta Cruda', 'item_agua_pura': 'Agua Pura', 'item_fruta_assada': 'Fruta Asada', 'item_sopa_lixo': 'Sopa de Basura', 'item_bandagem': 'Venda', 'item_analgesico': 'Analgésico', 'item_kit_primeiros_socorros': 'Botiquín'
+        }
+    };
+
+    function t(key) {
+        if(langData[gameSettings.lang] && langData[gameSettings.lang][key]) {
+            return langData[gameSettings.lang][key];
+        }
+        return key; // Retorna a chave se não houver tradução
+    }
+
+    function applyTranslations() {
+        // Atualiza textos estáticos no DOM
+        document.querySelectorAll('[data-lang]').forEach(el => {
+            el.innerText = t(el.getAttribute('data-lang'));
+        });
+        // Atualiza título da localização atual
+        if(regions[player.currentLocation]) {
+             let key = 'lbl_' + player.currentLocation;
+             document.getElementById('panel-title').innerText = t(key);
+        }
+        updateUI(); // Re-renderiza inventário com nomes traduzidos
+    }
+
+    /* ================= DADOS DO JOGO ================= */
+
+    const bgImages = {
+        'base': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTDtvlvQm9SNyHlLk3PNneu7wDAwUkC2h2QFq6zVPtt8Q&s=10',
+        'rocky_valley': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT2EqNC4aXEz4YsE0aqO0YkjK162JwdJHAVij81bytv8TXh12BcmKcDX3c&s=10',
+        'dew': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQgrwTFSdV0nfL4ahvDr3yATQEyGKBhpyU-WtjeXRXpjK95kesa2m2j51c&s=10',
+        'peak': 'https://thumbs.dreamstime.com/b/montanha-majestosa-capturada-sob-c%C3%A9us-sunset-vibrantes-e-nuvens-ao-redor-aigeneralizadas-381735453.jpg'
+    };
+
+   let player = {
+        hp: 100, hunger: 100, thirst: 100, sanity: 100, xp: 0, level: 1,
+        inventory: {'agua_pura':4},
+        journal: { researched: [], lore: [] },
+        currentLocation: 'base',
+        startTime: null,
+        gameDuration: 1 * 24 * 60 * 60 * 1000 
+    };
+
+    let workbenchSlots = [];
+    let gameInterval, combatEnemy;
+    let mgState = { running: false, pos: 0, dir: 1, speed: 2, type: null, material: null };
+    let researchSelected = null;
+
+    // Itens (Definição Básica)
+    const itemData = {
+        'H': { display: '☀️H', name: 'Hidrogênio' },
+        'O': { display: '🌬️O', name: 'Oxigênio' }, 
+        'C': { display: '🌱C', name: 'Carbono' }, 
+        'N': { display: '🧬N', name: 'Nitrogênio' },
+        'Fe': { display: '🧲Fe', name: 'Ferro' }, 
+        'Si': { display: '🪨Si', name: 'Silício' }, 
+        'Cu': { display: '🪢Cu', name: 'Cobre' }, 
+        'Al': { display: '🥫Al', name: 'Alumínio' }, 
+        'Au': { display: '🥇Au', name: 'Ouro' }, 
+        'U': { display: '🔋U', name: 'Urânio' },
+        'S': { display: '🌋S', name: 'Enxofre' },
+        'Na': { display: '🧂Na', name: 'Sódio' }, 
+        'Cl': { display: '🚰Cl', name: 'Cloro' }, 
+        'Pb': { display: '⚙️Pb', name: 'Chumbo' },
+        'Ti': { display: '⚙️Ti', name: 'Titânio' },
+        'P': { display: '💡P', name: 'Fósforo' },
+        'W': { display: '🔥W', name: 'Tungstênio' },
+        'K': { display: '🧪K', name: 'Potássio' },
+        'Mg': { display: '🔦Mg', name: 'Magnésio' },
+        'sucata': { display: '🔩', name: 'Sucata' },
+        'lixo': { display: '🧳', name: 'Lixo Comum' }, 
+        'areia': { display: '⌛', name: 'Areia' },
+        'pedra': { display: '🪨', name: 'Pedra' },
+        'minerio_cobre': { display: '🟢', name: 'Min. Cobre' },
+        'gelo': { display: '🧊', name: 'Gelo' },
+        'vidro_optico': { display: '🔮', name: 'Vidro' },
+        'polimero': { display: '🧱', name: 'Polímero' },
+        'liga_titanio': { display: '🛡️', name: 'Liga de Titânio' },
+        'fio_cobre': { display: '🔌', name: 'Fio de Cobre' },
+        'engrenagem': { display: '⚙️', name: 'Engrenagem' },
+        'placa_circuito': { display: '💡', name: 'Placa de circuitos' },
+        'bateria': { display: '🔋', name: 'Bateria' },
+        'motor': { display: '💨', name: 'Motor Pequeno' },
+        'circuito_avancado': { display: '🧠', name: 'Circuito Av.' },
+        'super_condutor': { display: '⚡', name: 'Super Condutor' },
+        'filamento_w': { display: '🔆', name: 'Filamento W' },
+        'faca': { display: '🔪', name: 'Faca de Ferro' },
+        'martelo': { display: '🔨', name: 'Martelo' },
+        'ferramenta_multipla': { display: '🔧', name: 'Ferramenta Multipla' },
+        'fogueira': { display: '🔥', name: 'Fogueira' },
+        'destilador': { display: '⚗️', name: 'Destilador Simples' },
+        'centrifuga': { display: '🌀', name: 'Centrífuga' },
+        'forja_eletrica': { display: '🌋', name: 'Forja Elétrica' },
+        'reator_fisao': { display: '⚛️', name: 'Reator de Fissão' },
+        'radio': { display: '📻', name: 'Transmissor SOS' },
+        'agua_infec': { display: '🧪', name: 'Água Infec.', consumable: true, use: () => {
+            player.thirst = Math.min(100, player.thirst + 20);
+            player.hp = Math.max(0, player.hp - 10);
+            log("Você bebeu a água suja. A sede aliviou, mas você se sentiu mal.");
+        }},
+        'fruta': { display: '🫐', name: 'Fruta Crua', consumable: true, use: () => {
+            player.hunger = Math.min(100, player.hunger + 10);
+            player.hp = Math.max(0, player.hp - 5);
+            player.sanity = Math.max(0, player.sanity - 5);
+            log("Você comeu a fruta. Estava suja, mas saciou um pouco a fome.");
+        }},
+        'agua_pura': { display: '💧', name: 'Água Pura', consumable: true, use: () => {
+            player.thirst = Math.min(100, player.thirst + 30);
+            player.sanity = Math.min(100, player.sanity + 5);
+            log("Você bebeu água pura e se sentiu revigorado.");
+        }},
+        'fruta_assada': { display: '🍎', name: 'Fruta Assada', consumable: true, use: () => {
+            player.hunger = Math.min(100, player.hunger + 30);
+            player.hp = Math.min(100, player.hp + 5);
+            log("Você comeu a fruta assada. É nutritiva!");
+        }},
+        'sopa_lixo': { display: '🍲', name: 'Sopa de Lixo', consumable: true, use: () => {
+            player.hunger = Math.min(100, player.hunger + 40);
+            player.thirst = Math.min(100, player.thirst + 10);
+            player.sanity = Math.max(0, player.sanity - 10);
+            log("Você tomou a sopa. Horrível, mas nutritiva.");
+        }},
+        'bandagem': { display: '🩹', name: 'Bandagem', consumable: true, use: () => {
+            player.hp = Math.min(100, player.hp + 15);
+            log("O corte foi tratado com bandagem.");
+        }},
+        'analgesico': { display: '💊', name: 'Analgésico', consumable: true, use: () => {
+            player.sanity = Math.min(100, player.sanity + 20);
+            log("A dor sumiu um pouco. Sanidade restaurada.");
+        }},
+        'kit_primeiros_socorros': { display: '⛑️', name: 'Kit Médico', consumable: true, use: () => {
+            player.hp = Math.min(100, player.hp + 50);
+            player.sanity = Math.min(100, player.sanity + 20);
+            log("Kit de primeiros socorros usado. Você se sente bem melhor.");
+        }}
+    };
+    
+    // Função auxiliar para obter nome (tenta tradução, se não usa o nome base)
+    function getItemName(id) {
+        // Se houver uma chave de tradução específica para o item
+        let transKey = 'item_' + id;
+        if(langData[gameSettings.lang] && langData[gameSettings.lang][transKey]) {
+            return langData[gameSettings.lang][transKey];
+        }
+        // Fallback: nome no objeto itemData
+        return itemData[id] ? itemData[id].name : id;
+    }
+    
+    function getDisplayName(id) {
+        return itemData[id] ? itemData[id].display : id;
+    }
+
+    const recipes = [
+        { inputs: ['H','H','O'], out: 'agua_pura', name: 'Água Pura', type: 'quimica' },
+        { inputs: ['fruta','agua_pura','C'], out: 'sopa_lixo', name: 'Sopa de Sobrevivência', type: 'comida' },
+        { inputs: ['lixo','lixo','polimero'], out: 'bandagem', name: 'Bandagem', type: 'medicina' },
+        { inputs: ['P','C','N'], out: 'analgesico', name: 'Analgésico', type: 'medicina' },
+        { inputs: ['bandagem','analgesico','agua_pura'], out: 'kit_primeiros_socorros', name: 'Kit Médico', type: 'medicina' },
+        { inputs: ['lixo','lixo','C'], out: 'fogueira', name: 'Fogueira', type: 'ferramenta' },
+        { inputs: ['Fe','Fe','C'], out: 'faca', name: 'Faca de Ferro', type: 'arma' },
+        { inputs: ['Fe','pedra','sucata'], out: 'martelo', name: 'Martelo', type: 'ferramenta' },
+        { inputs: ['faca','martelo','Cu','Al'], out: 'ferramenta_multipla', name: 'Ferramenta Múltipla', type: 'ferramenta' },
+        { inputs: ['Si','Si','areia'], out: 'vidro_optico', name: 'Vidro Óptico', type: 'componente' },
+        { inputs: ['lixo','lixo','H'], out: 'polimero', name: 'Polímero', type: 'componente' },
+        { inputs: ['Cu','Cu'], out: 'fio_cobre', name: 'Fio de Cobre', type: 'componente' },
+        { inputs: ['Fe','Fe','sucata'], out: 'engrenagem', name: 'Engrenagem', type: 'componente' },
+        { inputs: ['Si','Si','Au'], out: 'placa_circuito', name: 'Placa de circuito', type: 'componente' },
+        { inputs: ['Pb','S','H'], out: 'bateria', name: 'Bateria', type: 'componente' },
+        { inputs: ['engrenagem','fio_cobre','Fe'], out: 'motor', name: 'Motor Pequeno', type: 'maquina_parte' },
+        { inputs: ['placa_circuito','Au','Mg'], out: 'circuito_avancado', name: 'Circuito Avançado', type: 'componente' },
+        { inputs: ['Ti','Al','Fe'], out: 'liga_titanio', name: 'Liga de Titânio', type: 'componente' },
+        { inputs: ['W','W','Cu'], out: 'filamento_w', name: 'Filamento de Tungstênio', type: 'componente' },
+        { inputs: ['W','Ti','Cu'], out: 'super_condutor', name: 'Super Condutor', type: 'componente' },
+        { inputs: ['motor','fio_cobre','Fe','Fe'], out: 'destilador', name: 'Destilador Simples', type: 'maquina' },
+        { inputs: ['motor','engrenagem','Si','Fe'], out: 'centrifuga', name: 'Centrífuga', type: 'maquina' },
+        { inputs: ['liga_titanio','Ti','filamento_w','circuito_avancado'], out: 'forja_eletrica', name: 'Forja Elétrica', type: 'maquina' },
+        { inputs: ['destilador','vidro_optico','circuito_avancado','agua_pura'], out: 'destilador_avancado', name: 'Destilador Avançado', type: 'maquina' },
+        { inputs: ['super_condutor','liga_titanio','U','U','circuito_avancado','polimero'], out: 'reator_fisao', name: 'Reator de Fissão', type: 'maquina_avancada' },
+        { inputs: ['placa_circuito','bateria','motor','Al','U'], out: 'radio', name: 'Transmissor SOS', type: 'win' }
+    ];
+
+    const regions = {
+        'base': { name: 'Base', loot: ['sucata', 'lixo', 'agua_infec'], enemies: ['Rato', 'Vagante'] },
+        'rocky_valley': { name: 'Vale Rochoso', loot: ['minerio_cobre', 'pedra', 'Fe', 'Ti'], enemies: ['Golem', 'Escorpião'] },
+        'dew': { name: 'Pântano', loot: ['agua_infec', 'fruta', 'S', 'N', 'P'], enemies: ['Mosquito Gigante', 'Planta Carnívora'] },
+        'peak': { name: 'Pico', loot: ['gelo', 'Au', 'U', 'Al', 'W'], enemies: ['Yeti', 'Drone Quebrado'] }
+    };
+
+    const chemistryTable = {
+        'sucata': ['Fe','C','Al'], 'lixo': ['Si','Au','Pb','Polimero'], 'agua_infec': ['H','O','Cl','Na'],
+        'areia': ['Si','O'], 'minerio_cobre': ['Cu','S'], 'gelo': ['H','O'], 'fruta': ['C','H','N'],
+        'pedra': ['Si','O','Mg'], 'motor': ['Fe','Cu','C']
+    };
+
+    const loreMoments = {
+        'arrival': "Registro 1:\ndata de registro:(20/9/2010)\nmeu nome é Henrrique,um quimico e Engenheiro recen formado na russia, estava abordo de um avião a caminho de um evento, por causa de uma Turbulência criada por um pássaro que se chocou no meio das turbinas eu cai aqui, com sorte não sofri tantas lesões, mas essa ilha não me aparenta ter um ar amigavel, vou explorar um pouco a área e coletar o maximo de recursos que conseguir, minha vida agora dependerá de todo cuidado, talvez com um pouco de lixo posso criar uma combustão\nobs: talvez eu possa ultilizar algumas partes do avião para me auxiliar\nobs 2:preciso urgentemente de carbono para a combustão",
+        'preevo': "Registro 2: essa foi uma evolução considerável, os compostos dessa ilha parecem se comportar de maneira diferente, apesar de tudo, poder coletar tais elementos irão me facilitar e muito minha jornada, a partir em diante devo anotar  todas as receitas que conseguir..\n obs:preciso evoluir mais se eu quiser escapar",
+        'race': "Registro 3: (TIC TAC TIC TAC), ME SINTO CADA VEZ MAIS LOUCO, CADA COISA E PROBABILIDADE É MAIOR, EU PRECISO DE MAIS EU PRECISO DE MUITO MAAAISSSS\nELEeleELEeleELEeleELE....\nNOTA:talvez se eu conseguir fabricar algum rádio possa pedir ajuda..ALGUEM AI?!!",
+        'final': "Eu... consegui...estou finalmente.. liberto..."
+    };
+
+
+    /* ================= LÓGICA DO JOGO ================= */
+
+    function initGame() {
+        loadSettings(); // Carrega configurações antes de tudo
+        loadGame();
+        setRegion(player.currentLocation);
+        if(!gameInterval) startGameLoop();
+        updateUI();
+        triggerLore('arrival');
+        log(t('log_start'));
+    }
+
+    function saveGame() {
+        localStorage.setItem('hc_survival', JSON.stringify(player));
+        log(t('log_saved'));
+    }
+    
+    function saveSettings() {
+        localStorage.setItem('hc_settings', JSON.stringify(gameSettings));
+    }
+
+    function loadSettings() {
+        let s = localStorage.getItem('hc_settings');
+        if(s) {
+            gameSettings = Object.assign(gameSettings, JSON.parse(s));
+            setTheme(gameSettings.theme);
+            setAccent(gameSettings.color);
+            setLanguage(gameSettings.lang); // Já aplica traduções
+        }
+    }
+
+    function loadGame() {
+        let d = localStorage.getItem('hc_survival');
+        if(d) {
+            Object.assign(player, JSON.parse(d));
+            if(!player.startTime) player.startTime = Date.now();
+        } else {
+            player.startTime = Date.now();
+        }
+    }
+
+    function startGameLoop() {
+        gameInterval = setInterval(() => {
+            player.hunger -= 0.1; player.thirst -= 0.2;
+            if(player.hunger<=0 || player.thirst<=0) player.hp -= 0.5;
+            checkEndGame();
+            updateUI();
+        }, 1000);
+    }
+
+    function checkEndGame() {
+        if(player.hp <= 0) {
+            alert("VOCÊ MORREU");
+            localStorage.removeItem('hc_survival');
+            location.reload();
+        }
+        if(player.inventory['radio']) {
+            triggerLore('final');
+            alert("SINAL ENVIADO! VOCÊ VENCEU.");
+            localStorage.removeItem('hc_survival');
+            location.reload();
+        }
+        let elapsed = Date.now() - player.startTime;
+        let rem = player.gameDuration - elapsed;
+        if(rem <= 0) {
+            alert("TEMPO ESGOTADO.");
+            localStorage.removeItem('hc_survival');
+            location.reload();
+        }
+        let totalSeconds = Math.floor(rem / 1000);
+        let h = Math.floor(totalSeconds / 3600);
+        let m = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+        let s = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
+        
+        document.getElementById('timer-display').innerText = `${h}h ${m}m ${s}s`;
+    }
+
+    function setRegion(id) {
+        if(player.currentLocation !== id && id !== 'base') triggerLore('race');
+        player.currentLocation = id;
+        document.body.style.backgroundImage = `url('${bgImages[id]}')`;
+        document.getElementById('map-layer').style.display = 'none';
+        document.getElementById('game-overlay').style.display = 'flex';
+        // Traduz o nome da região
+        document.getElementById('panel-title').innerText = t('lbl_'+id);
+        log(`Loc: ${t('lbl_'+id)}`);
+    }
+    
+    function exitLocation() {
+        document.getElementById('game-overlay').style.display = 'none';
+        document.getElementById('map-layer').style.display = 'block';
+        saveGame();
+    }
+
+    function openCraftingModal() {
+        workbenchSlots = [];
+        updateWorkbenchUI();
+        document.getElementById('crafting-modal').style.display = 'flex';
+    }
+
+    function addToWorkbench(itemId) {
+        if(player.inventory[itemId] > 0) {
+            player.inventory[itemId]--;
+            workbenchSlots.push(itemId);
+            updateWorkbenchUI();
+            updateUI();
+        }
+    }
+
+    function clearWorkbench() {
+        workbenchSlots.forEach(id => addItem(id, 1));
+        workbenchSlots = [];
+        updateWorkbenchUI();
+        updateUI();
+    }
+
+    function attemptCombine() {
+        let currentMix = [...workbenchSlots].sort().join(',');
+        let found = recipes.find(r => [...r.inputs].sort().join(',') === currentMix);
+        
+        if(found) {
+            // Lógica simples de requisitos
+            if(found.type.includes('maquina') && !player.inventory['martelo'] && !player.inventory['ferramenta_multipla']) {
+                log("FALHA: Precisa de Ferramenta."); return;
+            }
+            addItem(found.out, 1);
+            log(`${t('log_crafted')} [${getItemName(found.out)}]`);
+            player.xp += 50;
+            workbenchSlots = [];
+            triggerLore('preevo');
+        } else {
+            log(t('log_fail'));
+            addItem('lixo', 1);
+            workbenchSlots = [];
+        }
+        updateWorkbenchUI();
+        updateUI();
+    }
+
+    function updateWorkbenchUI() {
+        const slotDiv = document.getElementById('crafting-slots');
+        slotDiv.innerHTML = '';
+        if(workbenchSlots.length === 0) slotDiv.innerHTML = '<span style="color:#555">...</span>';
+        
+        workbenchSlots.forEach((id, index) => {
+            let el = document.createElement('div');
+            el.className = 'slot-item';
+            el.innerText = getDisplayName(id);
+            el.onclick = () => {
+                player.inventory[id] = (player.inventory[id] || 0) + 1;
+                workbenchSlots.splice(index, 1);
+                updateWorkbenchUI();
+                updateUI();
+            };
+            slotDiv.appendChild(el);
+        });
+
+        const invDiv = document.getElementById('modal-inv-list');
+        invDiv.innerHTML = '';
+        for(let k in player.inventory) {
+            if (player.inventory[k] > 0) {
+                let btn = document.createElement('button');
+                btn.style.fontSize = '0.7em'; btn.style.padding = '5px'; btn.style.width = 'auto';
+                btn.innerText = `${getDisplayName(k)} ${player.inventory[k]}`;
+                btn.onclick = () => addToWorkbench(k);
+                invDiv.appendChild(btn);
+            }
+        }
+    }
+
+    function openChemistry() {
+        let hasCentrifuga = player.inventory['centrifuga'] ? true : false;
+        let mats = Object.keys(player.inventory).filter(k => chemistryTable[k] && player.inventory[k] > 0);
+        if(mats.length === 0) { log(t('log_no_mat')); return; }
+        
+        mgState.type = 'chemistry';
+        mgState.material = mats[0];
+        mgState.running = true; mgState.pos = 0; mgState.speed = hasCentrifuga ? 3 : 2;
+        
+        document.getElementById('minigame-modal').style.display = 'flex';
+        document.getElementById('mg-chem-mat').innerText = getItemName(mgState.material);
+        
+        let zone = document.getElementById('mg-zone');
+        let width = hasCentrifuga ? 35 : 15;
+        zone.style.width = width + '%';
+        zone.style.left = (Math.random() * (90 - width)) + '%';
+        
+        requestAnimationFrame(mgLoop);
+    }
+    
+    function startScavengeMinigame() {
+        mgState.type = 'scavenge';
+        mgState.running = true; mgState.pos = 0; mgState.speed = 2;
+        document.getElementById('minigame-modal').style.display = 'flex';
+        document.getElementById('mg-chem-mat').innerText = "Scan...";
+        
+        let zone = document.getElementById('mg-zone');
+        zone.style.width = '20%';
+        zone.style.left = (Math.random() * 80) + '%';
+        
+        requestAnimationFrame(mgLoop);
+    }
+
+    function mgLoop() {
+        if(!mgState.running) return;
+        mgState.pos += mgState.speed * mgState.dir;
+        if(mgState.pos > 98 || mgState.pos < 0) mgState.dir *= -1;
+        document.getElementById('mg-cursor').style.left = mgState.pos + '%';
+        requestAnimationFrame(mgLoop);
+    }
+
+    function stopMinigame() {
+        if(!mgState.running) return;
+        mgState.running = false;
+        document.getElementById('minigame-modal').style.display = 'none';
+        
+        let zone = document.getElementById('mg-zone');
+        let zLeft = parseFloat(zone.style.left);
+        let zWidth = parseFloat(zone.style.width);
+        let hit = mgState.pos >= zLeft && mgState.pos <= (zLeft + zWidth);
+
+        if(mgState.type === 'scavenge') {
+            player.hunger = Math.max(0, player.hunger - 2); 
+            player.thirst = Math.max(0, player.thirst - 2);
+            if(hit) {
+                let pool = regions[player.currentLocation].loot;
+                let item = pool[Math.floor(Math.random()*pool.length)];
+                addItem(item, 1);
+                log(`${t('log_found')} ${getItemName(item)}.`);
+            } else {
+                log(t('log_fail'));
+                if(Math.random() < 0.4) startCombat();
+            }
+        } else if (mgState.type === 'chemistry') {
+            if(player.inventory[mgState.material] <= 0) return;
+            player.inventory[mgState.material]--;
+            if(hit) {
+                let outs = chemistryTable[mgState.material];
+                outs.forEach(o => addItem(o, 2));
+                log(`Sucesso: ${getItemName(mgState.material)} refinado.`);
+            } else {
+                let outs = chemistryTable[mgState.material];
+                addItem(outs[0], 1);
+                player.hp = Math.max(0, player.hp - 5);
+                log(`Instável! ${getItemName(mgState.material)} explodiu.`);
+            }
+        }
+        mgState.type = null;
+        updateUI();
+    }
+
+    function useItem(itemId) {
+        if (player.inventory[itemId] > 0 && itemData[itemId] && itemData[itemId].consumable && itemData[itemId].use) {
+            player.inventory[itemId]--;
+            itemData[itemId].use();
+            updateUI();
+        }
+    }
+
+    function openJournal() {
+        document.getElementById('journal-modal').style.display = 'flex';
+        renderResearchTab();
+    }
+
+    function renderResearchTab() {
+        const div = document.getElementById('journal-content');
+        div.innerHTML = '';
+        let title = document.createElement('h3'); title.innerText = t('btn_research'); div.appendChild(title);
+        
+        let area = document.createElement('div'); area.id = 'research-area';
+        let slot = document.createElement('div'); slot.id = 'research-slot';
+        
+        if(researchSelected) {
+            slot.innerHTML = `<div>${getDisplayName(researchSelected)}</div>`;
+            let btn = document.createElement('button'); btn.innerText = "OK (-1)";
+            btn.onclick = executeResearch;
+            area.appendChild(slot); area.appendChild(btn);
+        } else {
+            slot.innerText = "?";
+            area.appendChild(slot);
+        }
+
+        let list = document.createElement('div'); list.className = 'research-list';
+        Object.keys(player.inventory).forEach(k => {
+            if(player.inventory[k] > 0 && !player.journal.researched.includes(k)) {
+                let btn = document.createElement('button');
+                btn.innerText = getDisplayName(k);
+                btn.onclick = () => { researchSelected = k; renderResearchTab(); };
+                list.appendChild(btn);
+            }
+        });
+        div.appendChild(area); div.appendChild(list);
+    }
+
+    function executeResearch() {
+        if(!researchSelected || player.inventory[researchSelected] <= 0) return;
+        player.inventory[researchSelected]--;
+        player.journal.researched.push(researchSelected);
+        log(`Pesquisa: ${getItemName(researchSelected)}`);
+        researchSelected = null;
+        updateUI(); renderResearchTab();
+    }
+
+    function renderRecipesTab() {
+        const div = document.getElementById('journal-content');
+        div.innerHTML = '';
+        let title = document.createElement('h3'); title.innerText = t('btn_recipes'); div.appendChild(title);
+
+        recipes.forEach(r => {
+            if(r.inputs.every(i => player.journal.researched.includes(i))) {
+                let d = document.createElement('div'); d.className='journal-entry';
+                let ins = r.inputs.map(i => getDisplayName(i)).join('+');
+                d.innerHTML = `<strong>${getItemName(r.out)}</strong>: ${ins}`;
+                div.appendChild(d);
+            }
+        });
+    }
+
+    function renderLoreTab() {
+        const div = document.getElementById('journal-content');
+        div.innerHTML = '';
+        let title = document.createElement('h3'); title.innerText = t('btn_data'); div.appendChild(title);
+        player.journal.lore.forEach(l => {
+            let d = document.createElement('div'); d.className='journal-entry';
+            d.innerText = l; div.appendChild(d);
+        });
+    }
+
+    /* --- NOVA FUNÇÃO: RENDERIZAR CONFIGURAÇÕES --- */
+    function renderSettingsTab() {
+        const div = document.getElementById('journal-content');
+        div.innerHTML = '';
+        
+        let h = document.createElement('h3'); h.innerText = t('cfg_title');
+        div.appendChild(h);
+
+        // Seção Tema
+        let secTheme = document.createElement('div'); secTheme.className = 'config-section';
+        secTheme.innerHTML = `<p>${t('cfg_theme')}</p>`;
+        
+        let btnDark = document.createElement('button'); 
+        btnDark.innerText = t('theme_dark'); btnDark.style.width='45%';
+        btnDark.onclick = () => setTheme('dark');
+
+        let btnLight = document.createElement('button'); 
+        btnLight.innerText = t('theme_light'); btnLight.style.width='45%'; 
+        btnLight.style.backgroundColor='#ddd'; btnLight.style.color='#000';
+        btnLight.onclick = () => setTheme('light');
+        
+        secTheme.appendChild(btnDark); secTheme.appendChild(btnLight);
+        div.appendChild(secTheme);
+
+        // Seção Cor
+        let secColor = document.createElement('div'); secColor.className = 'config-section';
+        secColor.innerHTML = `<p>${t('cfg_color')}</p>`;
+        let colors = ['violet', 'red', 'blue', 'green', 'yellow'];
+        let hexes = ['#d000ff', '#ff3333', '#00ccff', '#00ff00', '#ffcc00'];
+        
+        colors.forEach((c, i) => {
+            let b = document.createElement('span'); b.className = 'color-btn';
+            b.style.backgroundColor = hexes[i];
+            b.onclick = () => setAccent(c);
+            secColor.appendChild(b);
+        });
+        div.appendChild(secColor);
+
+        // Seção Idioma
+        let secLang = document.createElement('div'); secLang.className = 'config-section';
+        secLang.innerHTML = `<p>${t('cfg_lang')}</p>`;
+        let langs = ['pt', 'en', 'es'];
+        langs.forEach(l => {
+            let b = document.createElement('button'); b.innerText = l.toUpperCase();
+            b.style.width = '30%';
+            b.onclick = () => setLanguage(l);
+            secLang.appendChild(b);
+        });
+        div.appendChild(secLang);
+    }
+
+    function setTheme(mode) {
+        gameSettings.theme = mode;
+        if(mode === 'light') document.body.classList.add('light-mode');
+        else document.body.classList.remove('light-mode');
+        saveSettings();
+    }
+
+    function setAccent(colorName) {
+        gameSettings.color = colorName;
+        document.body.setAttribute('data-color', colorName);
+        saveSettings();
+    }
+
+    function setLanguage(lang) {
+        gameSettings.lang = lang;
+        applyTranslations();
+        renderSettingsTab(); // Recarrega a aba para traduzir os rótulos dela mesma
+        saveSettings();
+    }
+
+    function triggerLore(key) {
+        if(!loreMoments[key]) return;
+        if(player.journal.lore.includes(loreMoments[key])) return;
+        player.journal.lore.push(loreMoments[key]);
+        log("LORE+");
+    }
+
+    function startCombat() {
+        let list = regions[player.currentLocation].enemies;
+        let name = list[Math.floor(Math.random()*list.length)];
+        combatEnemy = { name: name, hp: 50, dmg: 10 };
+        document.getElementById('combat-modal').style.display = 'flex';
+        document.getElementById('enemy-name').innerText = name;
+        document.getElementById('enemy-hp').innerText = 50;
+    }
+
+    function playerAttack() {
+        let dmg = 10;
+        if(player.inventory['faca']) dmg += 10;
+        combatEnemy.hp -= dmg;
+        document.getElementById('enemy-hp').innerText = combatEnemy.hp;
+        if(combatEnemy.hp <= 0) {
+            log(t('log_enemy_win'));
+            document.getElementById('combat-modal').style.display = 'none';
+            player.xp += 20;
+            updateUI();
+        } else {
+            player.hp = Math.max(0, player.hp - combatEnemy.dmg);
+            updateUI();
+        }
+    }
+
+    function playerFlee() {
+        if(Math.random()>0.5) {
+            document.getElementById('combat-modal').style.display = 'none';
+            log("Fugiu!");
+        } else {
+            player.hp = Math.max(0, player.hp - combatEnemy.dmg);
+            log("Falha fuga!");
+            updateUI();
+        }
+    }
+
+    function addItem(id, qtd) {
+        player.inventory[id] = (player.inventory[id]||0) + qtd;
+        if(player.inventory[id]<=0) delete player.inventory[id];
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).style.display = 'none';
+        if(id === 'crafting-modal') clearWorkbench();
+    }
+
+    function log(msg) {
+        let p = document.getElementById('log-panel');
+        let d = document.createElement('div');
+        d.innerHTML = `> ${msg}`;
+        p.prepend(d);
+    }
+
+    function updateUI() {
+        document.getElementById('bar-hp').style.width = Math.max(0, player.hp) + '%';
+        document.getElementById('bar-fome').style.width = Math.max(0, player.hunger) + '%';
+        document.getElementById('bar-sede').style.width = Math.max(0, player.thirst) + '%';
+        document.getElementById('bar-san').style.width = Math.max(0, player.sanity) + '%';
+        
+        let inv = document.getElementById('inv-list');
+        inv.innerHTML = '';
+        for(let k in player.inventory) {
+            if (player.inventory[k] <= 0) continue; 
+            let d = document.createElement('div'); d.className = 'item-card';
+            
+            // Aqui usamos getItemName para traduzir o nome do item
+            d.innerHTML = `<div class="item-card-count">${getDisplayName(k)} x${player.inventory[k]}</div>
+                           <div class="item-card-name">${getItemName(k)}</div>`;
+            d.onclick = () => { openCraftingModal(); addToWorkbench(k); };
+
+            if(itemData[k] && itemData[k].consumable) {
+                let useBtn = document.createElement('button');
+                useBtn.className = 'item-card-use-btn';
+                useBtn.innerText = 'USAR';
+                useBtn.onclick = (e) => { e.stopPropagation(); useItem(k); };
+                d.appendChild(useBtn); d.onclick = null; 
+            }
+            inv.appendChild(d);
+        }
+    }
+    
+    function rest() {
+        if(player.currentLocation !== 'base') { log("Inseguro."); return; }
+        player.hp = Math.min(100, player.hp+30);
+        player.sanity = Math.min(100, player.sanity+20);
+        player.hunger -= 15; player.thirst -= 15;
+        saveGame();
+        log(t('log_saved'));
+        updateUI();
+    }
+    
+    function cookMenu() {
+        if(!player.inventory['fogueira']) { log("Sem fogueira."); return; }
+        if(player.inventory['fruta']) {
+            player.inventory['fruta']--; addItem('fruta_assada', 1);
+            log(t('log_crafted') + " Fruta Assada");
+        } else {
+            log("Nada para cozinhar.");
+        }
+        updateUI();
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if(e.code === 'Space' && mgState.running) stopMinigame();
+    });
+</script>
+</body>
+</html>
